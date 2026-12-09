@@ -196,6 +196,15 @@ def render_styles():
 
 def set_current_page(page):
     st.session_state["current_page"] = page
+    st.session_state.pop("selected_notice_id", None)
+
+
+def set_selected_notice(notice_id):
+    st.session_state["selected_notice_id"] = notice_id
+
+
+def clear_selected_notice():
+    st.session_state.pop("selected_notice_id", None)
 
 
 def set_admin_section(section):
@@ -233,7 +242,14 @@ def render_notice_card(notice, index, compact=False):
         st.caption(f"📌 {notice.get('category_name') or 'General'}")
         if notice.get("priority") == "important":
             st.markdown("⭐ **IMPORTANT**")
-        st.markdown(f"### {notice['title']}")
+        st.button(
+            f"{notice['title']} →",
+            key=f"open-notice-{notice['notice_id']}",
+            type="secondary",
+            use_container_width=True,
+            on_click=set_selected_notice,
+            args=(notice["notice_id"],),
+        )
 
         description = notice.get("description") or ""
         if compact and len(description) > 180:
@@ -335,6 +351,84 @@ def notice_board():
     ]
     with st.container(key="notice-corkboard"):
         render_notice_cards(filtered_notices)
+
+
+def notice_detail_page(notice_id):
+    notice_rows = fetch_all(
+        """
+        SELECT n.*, c.category_name
+        FROM notices n
+        LEFT JOIN categories c ON c.category_id = n.category_id
+        WHERE n.notice_id = ?
+        LIMIT 1
+        """,
+        (notice_id,),
+    )
+    if not notice_rows:
+        st.warning("This notice is no longer available.")
+        st.button(
+            "← Back",
+            key="back-from-missing-notice",
+            on_click=clear_selected_notice,
+        )
+        return
+
+    notice = notice_rows[0]
+    st.button(
+        "← Back to notices",
+        key="back-from-notice",
+        on_click=clear_selected_notice,
+    )
+    with st.container(key="official-notice-paper"):
+        logo_column, heading_column = st.columns([1, 5])
+        with logo_column:
+            logo = BASE_DIR / "static" / "images" / "pusat-logo.png"
+            if logo.is_file():
+                st.image(str(logo), width=72)
+        with heading_column:
+            st.markdown(
+                """
+                <div class="paper-masthead">
+                    <div>पूर्वाञ्चल विश्वविद्यालय</div>
+                    <strong>स्कूल अफ साइन्स एण्ड टेक्नोलोजी (PUSAT)</strong>
+                    <div>विराटनगर</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        st.markdown('<div class="paper-rule"></div>', unsafe_allow_html=True)
+        reference_column, date_column = st.columns(2)
+        with reference_column:
+            st.caption(f"Notice ID: {notice['notice_id']}")
+        with date_column:
+            st.caption(f"Published: {notice.get('posted_at') or '—'}")
+
+        st.markdown(
+            '<div class="paper-notice-label">सूचना · NOTICE</div>',
+            unsafe_allow_html=True,
+        )
+        st.title(notice["title"])
+        st.markdown('<div class="paper-rule"></div>', unsafe_allow_html=True)
+
+        metadata = [notice.get("category_name") or "General"]
+        if notice.get("audience"):
+            metadata.append(f"Audience: {notice['audience']}")
+        if notice.get("priority") == "important":
+            metadata.append("Important")
+        st.caption(" · ".join(metadata))
+
+        if notice.get("description"):
+            st.write(notice["description"])
+        if notice.get("expiry_date"):
+            st.caption(f"Valid until: {notice['expiry_date']}")
+
+        render_attachment(notice)
+        st.markdown('<div class="paper-rule"></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="paper-footer">Purwanchal University · PUSAT Notice Board</div>',
+            unsafe_allow_html=True,
+        )
 
 
 def publish_community_post(title, content, display_name, category_id, upload):
@@ -829,7 +923,10 @@ render_site_header(current_page)
 if st.session_state["database_error"]:
     st.error(f"SQLite database error: {st.session_state['database_error']}")
 
-if current_page == "Home":
+selected_notice_id = st.session_state.get("selected_notice_id")
+if selected_notice_id is not None:
+    notice_detail_page(selected_notice_id)
+elif current_page == "Home":
     home_page()
 elif current_page == "University Notices":
     notice_board()

@@ -157,9 +157,86 @@ div[class*="st-key-community-note-"] h3 {
     font-family: Georgia, "Times New Roman", serif;
 }
 
+div[class*="st-key-notice-card-"] .stButton > button {
+    background: transparent;
+    border: 0;
+    color: #142d50;
+    font-family: "Noto Serif Devanagari", "Nirmala UI", "Kalimati", Georgia, serif;
+    font-size: 1.2rem;
+    font-weight: 700;
+    height: auto;
+    justify-content: flex-start;
+    padding: 0.2rem 0;
+    text-align: left;
+    white-space: normal;
+}
+
 div[class*="st-key-community-note-"] [data-testid="stExpander"] {
     background: rgba(255, 255, 255, 0.45);
     border: 1px solid rgba(20, 45, 80, 0.12);
+}
+
+div.st-key-official-notice-paper {
+    background: #fff;
+    border: 1px solid #ddd6ca;
+    box-shadow: 0 12px 32px rgba(37, 29, 21, 0.16);
+    color: #171717;
+    font-family: "Noto Serif Devanagari", "Nirmala UI", "Kalimati", "Times New Roman", serif;
+    margin: 1rem auto 2rem;
+    max-width: 860px;
+    padding: 2rem clamp(1.2rem, 5vw, 3.8rem);
+}
+
+div.st-key-official-notice-paper h1 {
+    color: #191919;
+    font-family: "Noto Serif Devanagari", "Nirmala UI", "Kalimati", "Times New Roman", serif;
+    font-size: clamp(1.6rem, 3vw, 2.1rem);
+    line-height: 1.45;
+    margin: 1.3rem 0;
+    text-align: center;
+}
+
+.paper-masthead {
+    color: #171717;
+    font-family: "Noto Serif Devanagari", "Nirmala UI", "Kalimati", "Times New Roman", serif;
+    font-size: 1rem;
+    line-height: 1.7;
+    padding: 0.2rem 0;
+    text-align: center;
+}
+
+.paper-masthead strong {
+    display: block;
+    font-size: 1.15rem;
+}
+
+.paper-rule {
+    background: #6a4545;
+    height: 2px;
+    margin: 0.9rem 0;
+}
+
+.paper-notice-label {
+    color: #191919;
+    font-family: "Noto Serif Devanagari", "Nirmala UI", "Kalimati", "Times New Roman", serif;
+    font-size: 1.45rem;
+    font-weight: 700;
+    margin: 1.6rem 0 0.8rem;
+    text-align: center;
+}
+
+div.st-key-official-notice-paper p {
+    color: #202020;
+    font-family: "Noto Serif Devanagari", "Nirmala UI", "Kalimati", "Times New Roman", serif;
+    font-size: 1.05rem;
+    line-height: 1.9;
+}
+
+.paper-footer {
+    color: #5b5350;
+    font-family: "Noto Serif Devanagari", "Nirmala UI", "Kalimati", "Times New Roman", serif;
+    font-size: 0.85rem;
+    text-align: center;
 }
 
 [data-testid="stMetric"] {
@@ -212,5 +289,9 @@ div.st-key-admin-action-comments {
 
     div.st-key-site-header {
         padding: 0.6rem;
+    }
+
+    div.st-key-official-notice-paper {
+        padding: 1.2rem 1rem;
     }
 }
