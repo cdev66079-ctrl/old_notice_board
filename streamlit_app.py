@@ -13,6 +13,7 @@ from streamlit.errors import StreamlitSecretNotFoundError
 
 from sqlite_database import (
     create_admin_if_missing,
+    delete_community_post,
     execute,
     fetch_all,
     initialize_database,
@@ -24,7 +25,7 @@ st.set_page_config(page_title="PUSAT Notice Board", layout="wide")
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
-PAGES = ("Home", "University Notices", "Community", "Admin")
+PAGES = ("Home", "University Notices", "Community")
 NOTE_COLORS = ("yellow", "pink", "blue", "green", "purple", "orange")
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 UPLOAD_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "pdf"]
@@ -321,23 +322,76 @@ def home_page():
     with st.container(key="notice-corkboard"):
         render_notice_cards(get_notices(), limit=3)
 
-    st.markdown(
-        "### A space for campus voices\n"
-        "Visit the Community Board to share a note, celebrate an achievement, "
-        "or connect with the people of PUSAT."
-    )
-    st.button(
-        "Visit the Community Board",
-        key="home-community",
-        on_click=set_current_page,
-        args=("Community",),
-    )
+    with st.container(key="home-community-section"):
+        community_heading, community_action = st.columns([4, 1])
+        with community_heading:
+            st.subheader("💬 Community Board")
+            st.caption("The latest notes and voices from the PUSAT community.")
+        with community_action:
+            st.button(
+                "View all",
+                key="home-community",
+                use_container_width=True,
+                on_click=set_current_page,
+                args=("Community",),
+            )
+
+        recent_posts = get_posts()[:3]
+        if not recent_posts:
+            st.info("No community notes have been pinned yet.")
+        else:
+            columns = st.columns(3)
+            for column, post in zip(columns, recent_posts):
+                with column:
+                    with st.container(key=f"home-community-card-{post['post_id']}"):
+                        st.caption(post.get("category_name") or "General")
+                        st.markdown(f"**{post.get('title') or 'Community note'}**")
+                        content = post.get("content") or ""
+                        if content:
+                            excerpt = content[:140]
+                            if len(content) > 140:
+                                excerpt = excerpt.rsplit(" ", 1)[0] + "..."
+                            st.write(excerpt)
+                        image = attachment_path(post.get("attachment"))
+                        if image and image.suffix.lower() in IMAGE_EXTENSIONS:
+                            st.image(str(image), width="stretch")
+                            if st.button(
+                                "View image",
+                                key=f"view-home-community-image-{post['post_id']}",
+                            ):
+                                show_community_image(
+                                    image,
+                                    post.get("title") or "Community image",
+                                )
+                        elif post.get("attachment") and image is None:
+                            st.caption("The pinned attachment is unavailable.")
+                        st.caption(
+                            f"— {post.get('poster_name') or 'Anonymous'} · "
+                            f"{post.get('posted_at') or ''}"
+                        )
+
+    with st.container(key="home-admin-access"):
+        st.button(
+            "Admin",
+            key="home-admin-button",
+            type="tertiary",
+            on_click=set_current_page,
+            args=("Admin",),
+        )
 
 
 def notice_board():
     st.title("📌 PUSAT Notice Board")
     st.caption(
         "Official announcements, examinations, events, achievements, and important information."
+    )
+    st.markdown(
+        """
+        <div class="notice-math-motifs" aria-hidden="true">
+            <span>π</span><span>∞</span><span>e=mc²</span><span>∑</span><span>√x</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
     search_column, category_column = st.columns([3, 1])
@@ -793,7 +847,9 @@ def admin_manage_community():
         st.info("No community posts have been published.")
     for post in posts:
         with st.container(border=True):
-            title_column, status_column, action_column = st.columns([4, 1, 1])
+            title_column, status_column, archive_column, delete_column = st.columns(
+                [4, 1, 1, 1]
+            )
             with title_column:
                 st.markdown(f"**{post['title']}**")
                 st.caption(
@@ -802,7 +858,7 @@ def admin_manage_community():
                 )
             with status_column:
                 st.caption(post["status"].title())
-            with action_column:
+            with archive_column:
                 next_status = "archived" if post["status"] == "active" else "active"
                 if st.button(
                     "Archive" if next_status == "archived" else "Restore",
@@ -814,6 +870,46 @@ def admin_manage_community():
                     )
                     get_posts.clear()
                     st.rerun()
+            with delete_column:
+                if st.button("Delete", key=f"delete-post-{post['post_id']}"):
+                    confirm_community_post_delete(
+                        post["post_id"],
+                        post["title"],
+                    )
+
+
+@st.dialog("Delete community post?")
+def confirm_community_post_delete(post_id, post_title):
+    st.warning(
+        f"Delete “{post_title}” and its comments? This action cannot be undone."
+    )
+    confirm_column, cancel_column = st.columns(2)
+    with confirm_column:
+        if st.button(
+            "Delete permanently",
+            key=f"confirm-delete-post-{post_id}",
+            type="primary",
+        ):
+            attachment = delete_community_post(post_id)
+            if attachment:
+                path = attachment_path(attachment)
+                if path:
+                    references = fetch_all(
+                        """
+                        SELECT 1 FROM community_posts WHERE attachment = ?
+                        UNION ALL
+                        SELECT 1 FROM notices WHERE attachment = ?
+                        LIMIT 1
+                        """,
+                        (attachment, attachment),
+                    )
+                    if not references:
+                        path.unlink()
+            get_posts.clear()
+            st.rerun()
+    with cancel_column:
+        if st.button("Cancel", key=f"cancel-delete-post-{post_id}"):
+            st.rerun()
 
 
 def admin_manage_comments():

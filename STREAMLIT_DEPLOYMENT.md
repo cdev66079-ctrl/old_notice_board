@@ -7,10 +7,10 @@ the database is `university_notice_board.sqlite3` beside the app. Set
 
 ## Pages
 
-- **Home** shows recent university notices and links to the notice and community boards. Select a notice title to open its paper-style detail view.
+- **Home** shows recent university notices and community notes. Select a notice title to open its paper-style detail view; the small Admin link is at the bottom.
 - **University Notices** provides searchable, category-filtered pinned notices; admins can publish image-only notices, and selecting a notice opens its full detail view.
 - **Community** displays colorful notes with post creation, comments, and image/PDF attachments. Image-only posts are supported, and pinned images can be opened in a full-size viewer.
-- **Admin** provides content statistics, notice publishing, and management tools.
+- **Admin** provides content statistics, notice publishing, and tools to archive or delete community posts and manage comments.
 
 ## Local setup
 

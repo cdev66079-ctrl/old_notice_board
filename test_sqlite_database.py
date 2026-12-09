@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from sqlite_database import (
     create_admin_if_missing,
+    delete_community_post,
     execute,
     fetch_all,
     initialize_database,
@@ -85,6 +86,39 @@ class SQLiteDatabaseTests(unittest.TestCase):
                         "INSERT INTO community_comments (post_id, comment_text) VALUES (?, ?)",
                         (999, "This post does not exist"),
                     )
+
+    def test_deleting_community_post_removes_comments_and_returns_attachment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database_file = Path(directory) / "notice-board.sqlite3"
+            with patch.dict(os.environ, {"SQLITE_DB_PATH": str(database_file)}):
+                initialize_database()
+                post_id = execute(
+                    "INSERT INTO community_posts (title, attachment) VALUES (?, ?)",
+                    ("Campus update", "media/community/photo.jpg"),
+                )
+                execute(
+                    """
+                    INSERT INTO community_comments (post_id, comment_text)
+                    VALUES (?, ?)
+                    """,
+                    (post_id, "Thanks for sharing."),
+                )
+
+                attachment = delete_community_post(post_id)
+                posts = fetch_all(
+                    "SELECT post_id FROM community_posts WHERE post_id = ?",
+                    (post_id,),
+                )
+                comments = fetch_all(
+                    "SELECT comment_id FROM community_comments WHERE post_id = ?",
+                    (post_id,),
+                )
+                missing_post_attachment = delete_community_post(9999)
+
+            self.assertEqual(attachment, "media/community/photo.jpg")
+            self.assertEqual(posts, [])
+            self.assertEqual(comments, [])
+            self.assertIsNone(missing_post_attachment)
 
 
 if __name__ == "__main__":

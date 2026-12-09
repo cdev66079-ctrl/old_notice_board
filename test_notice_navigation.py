@@ -35,12 +35,44 @@ class NoticeNavigationTests(unittest.TestCase):
                     """,
                     (title, "Submit the form before the deadline.", 1),
                 )
+                execute(
+                    """
+                    INSERT INTO community_posts
+                    (title, content, category_id, status)
+                    VALUES (?, ?, ?, 'active')
+                    """,
+                    ("Latest campus voices", "A note from the community.", 1),
+                )
 
                 for source_page in ("Home", "University Notices"):
                     with self.subTest(source_page=source_page):
                         app = AppTest.from_file(str(BASE_DIR / "streamlit_app.py"))
                         app.session_state["current_page"] = source_page
                         app.run()
+
+                        self.assertFalse(
+                            any(button.key == "navigation-admin" for button in app.button)
+                        )
+                        if source_page == "Home":
+                            self.assertTrue(
+                                any(
+                                    "Latest campus voices" in str(element.value)
+                                    for element in app.markdown
+                                )
+                            )
+                            self.assertTrue(
+                                any(
+                                    button.key == "home-admin-button"
+                                    for button in app.button
+                                )
+                            )
+                        else:
+                            self.assertTrue(
+                                any(
+                                    "e=mc²" in str(element.value)
+                                    for element in app.markdown
+                                )
+                            )
 
                         open_button = next(
                             button

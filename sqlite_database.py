@@ -182,6 +182,29 @@ def execute(query: str, params: tuple = ()) -> int | None:
         connection.close()
 
 
+def delete_community_post(post_id: int) -> str | None:
+    connection = connect()
+    try:
+        with connection:
+            post = connection.execute(
+                "SELECT attachment FROM community_posts WHERE post_id = ?",
+                (post_id,),
+            ).fetchone()
+            if post is None:
+                return None
+            connection.execute(
+                "DELETE FROM community_comments WHERE post_id = ?",
+                (post_id,),
+            )
+            connection.execute(
+                "DELETE FROM community_posts WHERE post_id = ?",
+                (post_id,),
+            )
+        return post["attachment"]
+    finally:
+        connection.close()
+
+
 def create_admin_if_missing(name: str, email: str, password_hash: str) -> bool:
     connection = connect()
     try:
