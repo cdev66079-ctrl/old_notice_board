@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from PIL import Image
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from sqlite_database import execute, initialize_database
@@ -15,6 +16,7 @@ BASE_DIR = Path(__file__).resolve().parent
 
 class CommunityBoardTests(unittest.TestCase):
     def test_community_post_image_can_be_opened(self):
+        st.cache_data.clear()
         with tempfile.TemporaryDirectory(
             dir=BASE_DIR,
             prefix=".community-test-",

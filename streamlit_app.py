@@ -26,6 +26,8 @@ load_dotenv(BASE_DIR / ".env")
 
 PAGES = ("Home", "University Notices", "Community", "Admin")
 NOTE_COLORS = ("yellow", "pink", "blue", "green", "purple", "orange")
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
+UPLOAD_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "pdf"]
 
 
 def setting(name):
@@ -163,6 +165,10 @@ def attachment_path(relative_path):
     return path if path.is_file() else None
 
 
+def is_image_upload(upload):
+    return bool(upload and Path(upload.name).suffix.lower() in IMAGE_EXTENSIONS)
+
+
 def render_attachment(notice):
     path = attachment_path(notice.get("attachment"))
     if not path:
@@ -175,8 +181,8 @@ def render_attachment(notice):
             mime="application/pdf",
             key=f"download-{notice['notice_id']}",
         )
-    elif path.suffix.lower() in {".jpg", ".jpeg", ".png", ".gif", ".webp"}:
-        st.image(str(path), use_container_width=True)
+    elif path.suffix.lower() in IMAGE_EXTENSIONS:
+        st.image(str(path), width="stretch")
 
 
 @st.dialog("Pinned community image")
@@ -442,23 +448,28 @@ def publish_community_post(title, content, display_name, category_id, upload):
     attachment_type = "none"
     if upload:
         attachment = save_upload(upload, "media/community")
-        attachment_type = (
-            "pdf" if Path(upload.name).suffix.lower() == ".pdf" else "image"
-        )
+        attachment_type = "image" if is_image_upload(upload) else "pdf"
+
+    image_only = is_image_upload(upload) and not title.strip() and not content.strip()
+    post_title = title.strip() or (
+        "Community image" if is_image_upload(upload) else ""
+    )
 
     execute(
         """
         INSERT INTO community_posts
-        (title, content, category_id, attachment, attachment_type, display_name, status)
-        VALUES (?, ?, ?, ?, ?, ?, 'active')
+        (title, content, category_id, attachment, attachment_type, display_name,
+         status, post_type)
+        VALUES (?, ?, ?, ?, ?, ?, 'active', ?)
         """,
         (
-            title.strip(),
+            post_title,
             content.strip(),
             category_id,
             attachment,
             attachment_type,
             display_name.strip() or "Anonymous",
+            "image" if image_only else "text",
         ),
     )
     get_posts.clear()
@@ -473,18 +484,19 @@ def community_board():
     category_map = {row["category_name"]: row["category_id"] for row in categories}
     with st.expander("＋ Pin Something"):
         with st.form("create-community-post", clear_on_submit=True):
-            title = st.text_input("Post title")
-            content = st.text_area("Your message")
+            title = st.text_input("Post title (optional for image-only pins)")
+            content = st.text_area("Your message (optional for image-only pins)")
             display_name = st.text_input("Display name", value="Anonymous")
             category_name = st.selectbox("Category", list(category_map))
             upload = st.file_uploader(
-                "Optional image or PDF",
-                type=["jpg", "jpeg", "png", "gif", "pdf"],
+                "Attach an image to pin or a PDF",
+                type=UPLOAD_EXTENSIONS,
+                help="You can pin an image without adding a title or message.",
             )
             submitted = st.form_submit_button("Pin Something", type="primary")
         if submitted:
-            if not title.strip():
-                st.warning("A post title is required.")
+            if not title.strip() and not is_image_upload(upload):
+                st.warning("Add a post title or attach an image.")
             else:
                 publish_community_post(
                     title,
@@ -676,40 +688,45 @@ def admin_create_notice(admin):
     categories = get_categories()
     category_map = {row["category_name"]: row["category_id"] for row in categories}
     with st.form("admin-create-notice", clear_on_submit=True):
-        title = st.text_input("Notice title")
-        description = st.text_area("Description")
+        title = st.text_input("Notice title (optional for image-only notices)")
+        description = st.text_area("Description (optional for image-only notices)")
         category_name = st.selectbox("Category", list(category_map))
         audience = st.text_input("Audience", value="Everyone")
         priority = st.selectbox("Priority", ["normal", "important"])
         expiry = st.date_input("Expiry date", value=None)
         upload = st.file_uploader(
-            "Attachment",
-            type=["jpg", "jpeg", "png", "gif", "pdf"],
+            "Attach an image to pin or a PDF",
+            type=UPLOAD_EXTENSIONS,
+            help="You can publish an image without adding a title or description.",
         )
         submitted = st.form_submit_button("Publish notice", type="primary")
 
     if not submitted:
         return
-    if not title.strip():
-        st.warning("A notice title is required.")
+    if not title.strip() and not is_image_upload(upload):
+        st.warning("Add a notice title or attach an image.")
         return
 
     attachment = None
     attachment_type = "none"
     if upload:
         attachment = save_upload(upload)
-        attachment_type = (
-            "pdf" if Path(upload.name).suffix.lower() == ".pdf" else "image"
-        )
+        attachment_type = "image" if is_image_upload(upload) else "pdf"
+    image_only = (
+        is_image_upload(upload) and not title.strip() and not description.strip()
+    )
+    notice_title = title.strip() or (
+        "Image notice" if is_image_upload(upload) else ""
+    )
     execute(
         """
         INSERT INTO notices
         (title, description, category_id, audience, attachment,
-         attachment_type, posted_by, expiry_date, status, priority)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+         attachment_type, posted_by, expiry_date, status, priority, post_type)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
         """,
         (
-            title.strip(),
+            notice_title,
             description.strip(),
             category_map[category_name],
             audience.strip() or "Everyone",
@@ -718,6 +735,7 @@ def admin_create_notice(admin):
             admin["user_id"],
             expiry,
             priority,
+            "image" if image_only else "text",
         ),
     )
     get_notices.clear()

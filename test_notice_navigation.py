@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from sqlite_database import execute, initialize_database
@@ -14,6 +15,7 @@ BASE_DIR = Path(__file__).resolve().parent
 
 class NoticeNavigationTests(unittest.TestCase):
     def test_notice_opens_from_home_and_notice_board(self):
+        st.cache_data.clear()
         title = "Registration deadline"
         with tempfile.TemporaryDirectory() as directory:
             database_file = Path(directory) / "notice-board.sqlite3"
