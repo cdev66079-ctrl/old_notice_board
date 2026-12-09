@@ -5,6 +5,13 @@ SQLite and creates the required tables automatically on startup. By default,
 the database is `university_notice_board.sqlite3` beside the app. Set
 `SQLITE_DB_PATH` to use a different file path or a mounted persistent disk.
 
+## Pages
+
+- **Home** shows recent university notices and links to the notice and community boards.
+- **University Notices** provides searchable, category-filtered pinned notices.
+- **Community** displays colorful notes with post creation and comments.
+- **Admin** provides content statistics, notice publishing, and management tools.
+
 ## Local setup
 
 ```bash
