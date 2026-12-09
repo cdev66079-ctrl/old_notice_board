@@ -9,7 +9,7 @@ the database is `university_notice_board.sqlite3` beside the app. Set
 
 - **Home** shows recent university notices and links to the notice and community boards. Select a notice title to open its paper-style detail view.
 - **University Notices** provides searchable, category-filtered pinned notices; select a title to open its full detail view and attachment.
-- **Community** displays colorful notes with post creation and comments.
+- **Community** displays colorful notes with post creation, comments, and image/PDF attachments. Pinned images can be opened in a full-size viewer.
 - **Admin** provides content statistics, notice publishing, and management tools.
 
 ## Local setup
@@ -70,5 +70,7 @@ are not included in a fresh deployment unless its SQLite file is provided.
 SQLite stores data in a file on the app's local filesystem. On Streamlit
 Community Cloud, filesystem changes are not durable across app restarts or
 redeployments. New notices, posts, comments, and other database writes can be
-lost. For durable writes, use a deployment host with a persistent disk and set
-`SQLITE_DB_PATH` to a file on that disk, or choose a hosted persistent database.
+lost. Community image and PDF uploads are also files on the local filesystem
+and can disappear on restart. For durable writes, use a deployment host with a
+persistent disk for both the database and uploaded files, or choose a hosted
+persistent database and file storage.

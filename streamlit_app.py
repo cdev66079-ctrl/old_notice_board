@@ -179,6 +179,12 @@ def render_attachment(notice):
         st.image(str(path), use_container_width=True)
 
 
+@st.dialog("Pinned community image")
+def show_community_image(image_path, post_title):
+    st.markdown(f"**{post_title}**")
+    st.image(str(image_path), width="stretch")
+
+
 def save_upload(uploaded_file, folder="assets/notices"):
     destination_folder = BASE_DIR / folder
     destination_folder.mkdir(parents=True, exist_ok=True)
@@ -518,8 +524,21 @@ def community_board():
                         )
 
                         path = attachment_path(post.get("attachment"))
-                        if path and path.suffix.lower() != ".pdf":
-                            st.image(str(path), use_container_width=True)
+                        if path and path.suffix.lower() in {
+                            ".jpg",
+                            ".jpeg",
+                            ".png",
+                            ".gif",
+                            ".webp",
+                        }:
+                            st.image(str(path), width="stretch")
+                            if st.button(
+                                "View image",
+                                key=f"view-community-image-{post['post_id']}",
+                            ):
+                                show_community_image(path, post["title"])
+                        elif post.get("attachment") and path is None:
+                            st.caption("The pinned attachment is unavailable.")
 
                         comments = get_comments(post["post_id"])
                         with st.expander(
