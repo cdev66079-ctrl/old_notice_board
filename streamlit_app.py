@@ -2,76 +2,18 @@ from pathlib import Path
 import hashlib
 import hmac
 import os
+import sqlite3
 import uuid
 import base64
 
-import mysql.connector
 import streamlit as st
 from dotenv import load_dotenv
+
+from sqlite_database import execute, fetch_all, initialize_database
 
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
-
-
-def secret(name, default=None):
-    try:
-        value = st.secrets[name]
-        if value:
-            return value
-    except Exception:
-        pass
-    return os.getenv(name, default)
-
-
-@st.cache_resource
-def database_config():
-    port = secret("DB_PORT", "3306")
-    try:
-        port = int(port)
-    except (TypeError, ValueError):
-        port = None
-    return {
-        "host": secret("DB_HOST"),
-        "port": int(port) if port else 3306,
-        "user": secret("DB_USER"),
-        "password": secret("DB_PASSWORD", ""),
-        "database": secret("DB_NAME"),
-    }
-
-
-def missing_database_settings():
-    config = database_config()
-    required = ("host", "port", "user", "password", "database")
-    missing = [name for name in required if not config.get(name)]
-    return missing
-
-
-def connect():
-    return mysql.connector.connect(**database_config())
-
-
-def fetch_all(query, params=()):
-    connection = connect()
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute(query, params)
-        return cursor.fetchall()
-    finally:
-        cursor.close()
-        connection.close()
-
-
-def execute(query, params=()):
-    connection = connect()
-    try:
-        cursor = connection.cursor()
-        cursor.execute(query, params)
-        connection.commit()
-        return cursor.lastrowid
-    finally:
-        cursor.close()
-        connection.close()
 
 
 def verify_password(raw_password, stored_password):
@@ -104,11 +46,11 @@ def get_notices():
             FROM notices n
             LEFT JOIN categories c ON n.category_id = c.category_id
             WHERE n.status = 'active'
-              AND (n.expiry_date IS NULL OR n.expiry_date >= CURDATE())
+              AND (n.expiry_date IS NULL OR n.expiry_date >= date('now'))
             ORDER BY n.posted_at DESC
             """
         )
-    except mysql.connector.Error as exc:
+    except sqlite3.Error as exc:
         st.session_state["database_error"] = str(exc)
         return []
 
@@ -117,7 +59,7 @@ def get_notices():
 def get_categories():
     try:
         return fetch_all("SELECT * FROM categories ORDER BY category_name")
-    except mysql.connector.Error as exc:
+    except sqlite3.Error as exc:
         st.session_state["database_error"] = str(exc)
         return []
 
@@ -137,7 +79,7 @@ def get_posts():
             ORDER BY cp.posted_at DESC
             """
         )
-    except mysql.connector.Error as exc:
+    except sqlite3.Error as exc:
         st.session_state["database_error"] = str(exc)
         return []
 
@@ -149,12 +91,12 @@ def get_comments(post_id):
             SELECT cc.*, COALESCE(cc.display_name, u.name, 'Anonymous') AS commenter_name
             FROM community_comments cc
             LEFT JOIN users u ON cc.user_id = u.user_id
-            WHERE cc.post_id = %s
+            WHERE cc.post_id = ?
             ORDER BY cc.commented_at ASC
             """,
             (post_id,),
         )
-    except mysql.connector.Error as exc:
+    except sqlite3.Error as exc:
         st.session_state["database_error"] = str(exc)
         return []
 
@@ -244,7 +186,7 @@ def community_board():
                     """
                     INSERT INTO community_posts
                     (title, content, attachment, attachment_type, display_name, status)
-                    VALUES (%s, %s, %s, %s, %s, 'active')
+                    VALUES (?, ?, ?, ?, ?, 'active')
                     """,
                     (title.strip(), content.strip(), attachment, attachment_type, display_name.strip() or "Anonymous"),
                 )
@@ -289,7 +231,7 @@ def community_board():
                             """
                             INSERT INTO community_comments
                             (post_id, display_name, comment_text)
-                            VALUES (%s, %s, %s)
+                            VALUES (?, ?, ?)
                             """,
                             (post["post_id"], commenter.strip() or "Anonymous", comment_text.strip()),
                         )
@@ -308,12 +250,12 @@ def admin_page():
                     """
                     SELECT user_id, name, email, password, role
                     FROM users
-                    WHERE email = %s AND role = 'admin'
+                    WHERE email = ? AND role = 'admin'
                     LIMIT 1
                     """,
                     (email.strip(),),
                 )
-            except mysql.connector.Error as exc:
+            except sqlite3.Error as exc:
                 st.error(f"Database error: {exc}")
                 return
             if users and verify_password(password, users[0]["password"]):
@@ -357,7 +299,7 @@ def admin_page():
                     INSERT INTO notices
                     (title, description, category_id, audience, attachment,
                      attachment_type, posted_by, expiry_date, status, priority)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'active', %s)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
                     """,
                     (
                         title.strip(),
@@ -385,7 +327,7 @@ def admin_page():
             with col2:
                 if st.button("Delete", key=f"delete-{notice['notice_id']}"):
                     attachment = notice.get("attachment")
-                    execute("DELETE FROM notices WHERE notice_id = %s", (notice["notice_id"],))
+                    execute("DELETE FROM notices WHERE notice_id = ?", (notice["notice_id"],))
                     if attachment:
                         path = attachment_path(attachment)
                         if path:
@@ -396,18 +338,18 @@ def admin_page():
 
 
 st.set_page_config(page_title="PUSAT Notice Board", layout="wide")
+try:
+    initialize_database()
+except (OSError, sqlite3.Error) as exc:
+    st.error(f"Could not initialize the SQLite database: {exc}")
+    st.stop()
+
 if "database_error" not in st.session_state:
     st.session_state["database_error"] = None
 
 page = st.sidebar.radio("Navigation", ["Notice Board", "Community", "Admin"])
-missing_settings = missing_database_settings()
-if missing_settings:
-    st.sidebar.error(
-        "Database secrets are missing: "
-        + ", ".join(name.upper() for name in missing_settings)
-    )
-elif st.session_state["database_error"]:
-    st.sidebar.error("Database connection failed. Check the database host, credentials, and network access.")
+if st.session_state["database_error"]:
+    st.sidebar.error(f"SQLite database error: {st.session_state['database_error']}")
 
 if page == "Notice Board":
     notice_board()
