@@ -9,7 +9,7 @@ the database is `university_notice_board.sqlite3` beside the app. Set
 
 - **Home** shows recent university notices and community notes on corkboards. Select a notice or community post to open its detail view; the bold Admin button is centered at the bottom.
 - **University Notices** provides searchable, category-filtered notices. Selecting a notice opens its detail view; admins can publish and edit notices, including replacing attachments.
-- **Community** displays colorful, clickable notes with post creation, comments, and image/PDF attachments. Image-only posts are supported, and pinned images can be opened in a full-size viewer.
+- **Community** displays colorful, clickable notes; opening a post preserves its matching paper color and shows comments and image/PDF attachments. Image-only posts are supported, and pinned images can be opened in a full-size viewer.
 - **Admin** provides content statistics, notice publishing and editing, and tools to archive or delete community posts and manage comments.
 
 ## Local setup

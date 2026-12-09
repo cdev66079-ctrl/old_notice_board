@@ -661,12 +661,21 @@ def community_post_detail_page(post_id):
         return
 
     post = rows[0]
+    post_index = next(
+        (
+            index
+            for index, listed_post in enumerate(get_posts())
+            if listed_post["post_id"] == post_id
+        ),
+        0,
+    )
+    color = NOTE_COLORS[post_index % len(NOTE_COLORS)]
     st.button(
         "← Back to board",
         key="back-from-community-post",
         on_click=clear_selected_community_post,
     )
-    with st.container(key="community-post-detail"):
+    with st.container(key=f"community-post-detail-{color}"):
         st.caption(
             f"{post.get('category_name') or 'General'} · "
             f"— {post.get('poster_name') or 'Anonymous'} · "

@@ -211,12 +211,60 @@ div.st-key-home-admin-access .stButton > button {
     padding: 0.35rem 0.8rem;
 }
 
-div.st-key-community-post-detail {
+div[class*="st-key-community-post-detail-"] {
     background: #fffaf0;
-    border-left: 6px solid #6e401f;
-    box-shadow: 0 8px 20px rgba(37, 29, 21, 0.12);
+    border-radius: 3px;
+    box-shadow: 5px 9px 16px rgba(0, 0, 0, 0.25);
     margin: 1rem auto 2rem;
     max-width: 900px;
+    padding: 1.5rem;
+    position: relative;
+}
+
+div[class*="st-key-community-post-detail-"]::before {
+    background: radial-gradient(circle at 30% 25%, #ffaaaa, #d52e2e 48%, #850d0d);
+    border-radius: 50%;
+    box-shadow: 2px 4px 5px rgba(0, 0, 0, 0.35);
+    content: "";
+    height: 17px;
+    left: 50%;
+    position: absolute;
+    top: -8px;
+    transform: translateX(-50%);
+    width: 17px;
+    z-index: 3;
+}
+
+div.st-key-community-post-detail-pink {
+    background: #f2a5c2;
+}
+
+div.st-key-community-post-detail-blue {
+    background: #b6d9e8;
+}
+
+div.st-key-community-post-detail-green {
+    background: #c9dfa9;
+}
+
+div.st-key-community-post-detail-purple {
+    background: #d3bee7;
+}
+
+div.st-key-community-post-detail-orange {
+    background: #f4c18c;
+}
+
+div[class*="st-key-community-post-detail-"] h1,
+div[class*="st-key-community-post-detail-"] h2,
+div[class*="st-key-community-post-detail-"] h3 {
+    color: #142d50;
+    font-family: "Noto Serif Devanagari", "Nirmala UI", "Kalimati", Georgia, serif;
+}
+
+div[class*="st-key-community-post-detail-"] p {
+    color: #23344b;
+}
     padding: 1.5rem;
 }
 
