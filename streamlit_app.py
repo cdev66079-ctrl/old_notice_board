@@ -6,6 +6,7 @@ import os
 import secrets
 import sqlite3
 import uuid
+from datetime import date
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -166,6 +167,25 @@ def attachment_path(relative_path):
     return path if path.is_file() else None
 
 
+def remove_unreferenced_attachment(attachment):
+    if not attachment:
+        return
+    path = attachment_path(attachment)
+    if not path:
+        return
+    references = fetch_all(
+        """
+        SELECT 1 FROM community_posts WHERE attachment = ?
+        UNION ALL
+        SELECT 1 FROM notices WHERE attachment = ?
+        LIMIT 1
+        """,
+        (attachment, attachment),
+    )
+    if not references:
+        path.unlink()
+
+
 def is_image_upload(upload):
     return bool(upload and Path(upload.name).suffix.lower() in IMAGE_EXTENSIONS)
 
@@ -210,18 +230,37 @@ def render_styles():
 def set_current_page(page):
     st.session_state["current_page"] = page
     st.session_state.pop("selected_notice_id", None)
+    st.session_state.pop("selected_community_post_id", None)
 
 
 def set_selected_notice(notice_id):
+    st.session_state.pop("selected_community_post_id", None)
     st.session_state["selected_notice_id"] = notice_id
+
+
+def set_selected_community_post(post_id):
+    st.session_state.pop("selected_notice_id", None)
+    st.session_state["selected_community_post_id"] = post_id
 
 
 def clear_selected_notice():
     st.session_state.pop("selected_notice_id", None)
 
 
+def clear_selected_community_post():
+    st.session_state.pop("selected_community_post_id", None)
+
+
 def set_admin_section(section):
     st.session_state["admin_section"] = section
+
+
+def set_editing_notice(notice_id):
+    st.session_state["editing_notice_id"] = notice_id
+
+
+def clear_editing_notice():
+    st.session_state.pop("editing_notice_id", None)
 
 
 def render_site_header(current_page):
@@ -292,6 +331,49 @@ def render_notice_cards(notices, limit=None):
                 )
 
 
+def render_community_post_card(post, index, key_prefix, compact=False):
+    color = NOTE_COLORS[index % len(NOTE_COLORS)]
+    post_id = post["post_id"]
+    title = post.get("title") or "Community note"
+    with st.container(key=f"community-note-{color}-{post_id}"):
+        st.caption(post.get("category_name") or "General")
+        st.button(
+            f"{title} →",
+            key=f"open-community-post-{post_id}",
+            type="secondary",
+            use_container_width=True,
+            on_click=set_selected_community_post,
+            args=(post_id,),
+        )
+        content = post.get("content") or ""
+        if compact and len(content) > 140:
+            content = content[:137].rsplit(" ", 1)[0] + "..."
+        elif len(content) > 165:
+            content = content[:162].rsplit(" ", 1)[0] + "..."
+        if content:
+            st.write(content)
+
+        image = attachment_path(post.get("attachment"))
+        if image and image.suffix.lower() in IMAGE_EXTENSIONS:
+            st.image(str(image), width="stretch")
+            image_button_key = (
+                f"view-community-image-{post_id}"
+                if key_prefix == "community"
+                else f"view-home-community-image-{post_id}"
+            )
+            if st.button(
+                "View image",
+                key=image_button_key,
+            ):
+                show_community_image(image, title)
+        elif post.get("attachment") and image is None:
+            st.caption("The pinned attachment is unavailable.")
+        st.caption(
+            f"— {post.get('poster_name') or 'Anonymous'} · "
+            f"{post.get('posted_at') or ''}"
+        )
+
+
 def home_page():
     with st.container(key="home-hero"):
         st.markdown("#### PURWANCHAL UNIVERSITY · PUSAT")
@@ -337,47 +419,31 @@ def home_page():
             )
 
         recent_posts = get_posts()[:3]
-        if not recent_posts:
-            st.info("No community notes have been pinned yet.")
-        else:
-            columns = st.columns(3)
-            for column, post in zip(columns, recent_posts):
-                with column:
-                    with st.container(key=f"home-community-card-{post['post_id']}"):
-                        st.caption(post.get("category_name") or "General")
-                        st.markdown(f"**{post.get('title') or 'Community note'}**")
-                        content = post.get("content") or ""
-                        if content:
-                            excerpt = content[:140]
-                            if len(content) > 140:
-                                excerpt = excerpt.rsplit(" ", 1)[0] + "..."
-                            st.write(excerpt)
-                        image = attachment_path(post.get("attachment"))
-                        if image and image.suffix.lower() in IMAGE_EXTENSIONS:
-                            st.image(str(image), width="stretch")
-                            if st.button(
-                                "View image",
-                                key=f"view-home-community-image-{post['post_id']}",
-                            ):
-                                show_community_image(
-                                    image,
-                                    post.get("title") or "Community image",
-                                )
-                        elif post.get("attachment") and image is None:
-                            st.caption("The pinned attachment is unavailable.")
-                        st.caption(
-                            f"— {post.get('poster_name') or 'Anonymous'} · "
-                            f"{post.get('posted_at') or ''}"
+        with st.container(key="community-board"):
+            if not recent_posts:
+                st.info("No community notes have been pinned yet.")
+            else:
+                columns = st.columns(3)
+                for index, (column, post) in enumerate(zip(columns, recent_posts)):
+                    with column:
+                        render_community_post_card(
+                            post,
+                            index,
+                            key_prefix="home-community",
+                            compact=True,
                         )
 
     with st.container(key="home-admin-access"):
-        st.button(
-            "Admin",
-            key="home-admin-button",
-            type="tertiary",
-            on_click=set_current_page,
-            args=("Admin",),
-        )
+        _, admin_column, _ = st.columns([1, 1, 1])
+        with admin_column:
+            st.button(
+                "Admin",
+                key="home-admin-button",
+                type="secondary",
+                use_container_width=True,
+                on_click=set_current_page,
+                args=("Admin",),
+            )
 
 
 def notice_board():
@@ -385,15 +451,6 @@ def notice_board():
     st.caption(
         "Official announcements, examinations, events, achievements, and important information."
     )
-    st.markdown(
-        """
-        <div class="notice-math-motifs" aria-hidden="true">
-            <span>π</span><span>∞</span><span>e=mc²</span><span>∑</span><span>√x</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
     search_column, category_column = st.columns([3, 1])
     with search_column:
         search = st.text_input(
@@ -572,92 +629,104 @@ def community_board():
             batch = posts[row_start : row_start + 3]
             for offset, (column, post) in enumerate(zip(columns, batch)):
                 index = row_start + offset
-                color = NOTE_COLORS[index % len(NOTE_COLORS)]
                 with column:
-                    with st.container(
-                        key=f"community-note-{color}-{post['post_id']}"
-                    ):
-                        st.caption(post.get("category_name") or "General")
-                        st.markdown(f"### {post['title']}")
-                        if post.get("content"):
-                            excerpt = post["content"]
-                            if len(excerpt) > 165:
-                                excerpt = excerpt[:162].rsplit(" ", 1)[0] + "..."
-                            st.write(excerpt)
-                        st.caption(
-                            f"— {post.get('poster_name') or 'Anonymous'} · "
-                            f"{post.get('posted_at') or ''}"
-                        )
+                    render_community_post_card(
+                        post,
+                        index,
+                        key_prefix="community",
+                    )
 
-                        path = attachment_path(post.get("attachment"))
-                        if path and path.suffix.lower() in {
-                            ".jpg",
-                            ".jpeg",
-                            ".png",
-                            ".gif",
-                            ".webp",
-                        }:
-                            st.image(str(path), width="stretch")
-                            if st.button(
-                                "View image",
-                                key=f"view-community-image-{post['post_id']}",
-                            ):
-                                show_community_image(path, post["title"])
-                        elif post.get("attachment") and path is None:
-                            st.caption("The pinned attachment is unavailable.")
 
-                        comments = get_comments(post["post_id"])
-                        with st.expander(
-                            f"Open note · {len(comments)} "
-                            f"{'comment' if len(comments) == 1 else 'comments'}"
-                        ):
-                            if post.get("content"):
-                                st.write(post["content"])
-                            if path and path.suffix.lower() == ".pdf":
-                                st.download_button(
-                                    "Download attachment",
-                                    path.read_bytes(),
-                                    file_name=path.name,
-                                    mime="application/pdf",
-                                    key=f"post-download-{post['post_id']}",
-                                )
-                            if comments:
-                                st.markdown("**Conversation**")
-                                for comment in comments:
-                                    st.caption(
-                                        f"{comment.get('commenter_name') or 'Anonymous'} · "
-                                        f"{comment.get('commented_at') or ''}"
-                                    )
-                                    st.write(comment["comment_text"])
+def community_post_detail_page(post_id):
+    rows = fetch_all(
+        """
+        SELECT cp.*,
+               COALESCE(cp.display_name, u.name, 'Anonymous') AS poster_name,
+               c.category_name
+        FROM community_posts cp
+        LEFT JOIN users u ON cp.posted_by = u.user_id
+        LEFT JOIN categories c ON cp.category_id = c.category_id
+        WHERE cp.post_id = ?
+        LIMIT 1
+        """,
+        (post_id,),
+    )
+    if not rows:
+        st.warning("This community post is no longer available.")
+        st.button(
+            "← Back",
+            key="back-from-missing-community-post",
+            on_click=clear_selected_community_post,
+        )
+        return
 
-                            with st.form(
-                                f"comment-{post['post_id']}",
-                                clear_on_submit=True,
-                            ):
-                                commenter = st.text_input(
-                                    "Name",
-                                    value="Anonymous",
-                                    key=f"name-{post['post_id']}",
-                                )
-                                comment_text = st.text_area(
-                                    "Add a comment",
-                                    key=f"text-{post['post_id']}",
-                                )
-                                if st.form_submit_button("Add comment"):
-                                    if comment_text.strip():
-                                        execute(
-                                            """
-                                            INSERT INTO community_comments
-                                            (post_id, display_name, comment_text)
-                                            VALUES (?, ?, ?)
-                                            """,
-                                            (
-                                                post["post_id"],
-                                                commenter.strip() or "Anonymous",
-                                                comment_text.strip(),
-                                            ),
-                                        )
-                                        st.rerun()
+    post = rows[0]
+    st.button(
+        "← Back to board",
+        key="back-from-community-post",
+        on_click=clear_selected_community_post,
+    )
+    with st.container(key="community-post-detail"):
+        st.caption(
+            f"{post.get('category_name') or 'General'} · "
+            f"— {post.get('poster_name') or 'Anonymous'} · "
+            f"{post.get('posted_at') or ''}"
+        )
+        st.title(post.get("title") or "Community note")
+        if post.get("content"):
+            st.write(post["content"])
+
+        path = attachment_path(post.get("attachment"))
+        if path and path.suffix.lower() in IMAGE_EXTENSIONS:
+            st.image(str(path), width="stretch")
+        elif path and path.suffix.lower() == ".pdf":
+            st.download_button(
+                "Download attachment",
+                path.read_bytes(),
+                file_name=path.name,
+                mime="application/pdf",
+                key=f"post-download-{post_id}",
+            )
+        elif post.get("attachment") and path is None:
+            st.caption("The pinned attachment is unavailable.")
+
+        comments = get_comments(post_id)
+        st.subheader(
+            f"Conversation · {len(comments)} "
+            f"{'comment' if len(comments) == 1 else 'comments'}"
+        )
+        for comment in comments:
+            st.caption(
+                f"{comment.get('commenter_name') or 'Anonymous'} · "
+                f"{comment.get('commented_at') or ''}"
+            )
+            st.write(comment["comment_text"])
+
+        with st.form(f"comment-{post_id}", clear_on_submit=True):
+            commenter = st.text_input(
+                "Name",
+                value="Anonymous",
+                key=f"name-{post_id}",
+            )
+            comment_text = st.text_area(
+                "Add a comment",
+                key=f"text-{post_id}",
+            )
+            if st.form_submit_button("Add comment"):
+                if comment_text.strip():
+                    execute(
+                        """
+                        INSERT INTO community_comments
+                        (post_id, display_name, comment_text)
+                        VALUES (?, ?, ?)
+                        """,
+                        (
+                            post_id,
+                            commenter.strip() or "Anonymous",
+                            comment_text.strip(),
+                        ),
+                    )
+                    st.rerun()
 
 
 def admin_stats():
@@ -810,12 +879,19 @@ def admin_manage_notices():
         st.info("No notices have been published.")
     for notice in notices:
         with st.container(border=True):
-            title_column, delete_column = st.columns([5, 1])
+            title_column, edit_column, delete_column = st.columns([4, 1, 1])
             with title_column:
                 st.markdown(f"**{notice['title']}**")
                 st.caption(
                     f"{notice.get('category_name') or 'General'} · "
                     f"{notice.get('posted_at') or ''} · {notice['status']}"
+                )
+            with edit_column:
+                st.button(
+                    "Edit",
+                    key=f"edit-notice-{notice['notice_id']}",
+                    on_click=set_editing_notice,
+                    args=(notice["notice_id"],),
                 )
             with delete_column:
                 if st.button("Delete", key=f"delete-notice-{notice['notice_id']}"):
@@ -829,6 +905,129 @@ def admin_manage_notices():
                         path.unlink()
                     get_notices.clear()
                     st.rerun()
+            if st.session_state.get("editing_notice_id") == notice["notice_id"]:
+                admin_edit_notice(notice)
+
+
+def admin_edit_notice(notice):
+    st.markdown(f"#### Edit: {notice['title']}")
+    categories = get_categories()
+    category_map = {row["category_name"]: row["category_id"] for row in categories}
+    category_names = list(category_map)
+    current_category = next(
+        (
+            index
+            for index, category in enumerate(categories)
+            if category["category_id"] == notice.get("category_id")
+        ),
+        0,
+    )
+    current_expiry = notice.get("expiry_date")
+    if current_expiry:
+        current_expiry = date.fromisoformat(str(current_expiry)[:10])
+
+    with st.form(f"admin-edit-notice-{notice['notice_id']}"):
+        title = st.text_input(
+            "Notice title",
+            value=notice.get("title") or "",
+            key=f"edit-notice-title-{notice['notice_id']}",
+        )
+        description = st.text_area(
+            "Description",
+            value=notice.get("description") or "",
+            key=f"edit-notice-description-{notice['notice_id']}",
+        )
+        category_name = st.selectbox(
+            "Category",
+            category_names,
+            index=current_category,
+            key=f"edit-notice-category-{notice['notice_id']}",
+        )
+        audience = st.text_input(
+            "Audience",
+            value=notice.get("audience") or "Everyone",
+            key=f"edit-notice-audience-{notice['notice_id']}",
+        )
+        priority = st.selectbox(
+            "Priority",
+            ["normal", "important"],
+            index=1 if notice.get("priority") == "important" else 0,
+            key=f"edit-notice-priority-{notice['notice_id']}",
+        )
+        has_expiry = st.checkbox(
+            "Set an expiry date",
+            value=bool(current_expiry),
+            key=f"edit-notice-has-expiry-{notice['notice_id']}",
+        )
+        expiry = st.date_input(
+            "Expiry date",
+            value=current_expiry or date.today(),
+            disabled=not has_expiry,
+            key=f"edit-notice-expiry-{notice['notice_id']}",
+        )
+        upload = st.file_uploader(
+            "Replace attachment (optional)",
+            type=UPLOAD_EXTENSIONS,
+            key=f"edit-notice-upload-{notice['notice_id']}",
+        )
+        if notice.get("attachment"):
+            st.caption("Leave the upload empty to keep the current attachment.")
+        submitted = st.form_submit_button("Save changes", type="primary")
+
+    cancel_column, _ = st.columns([1, 5])
+    with cancel_column:
+        st.button(
+            "Cancel",
+            key=f"cancel-edit-notice-{notice['notice_id']}",
+            on_click=clear_editing_notice,
+        )
+
+    if not submitted:
+        return
+
+    if not title.strip() and not (
+        notice.get("attachment_type") == "image" or is_image_upload(upload)
+    ):
+        st.warning("Add a notice title or attach an image.")
+        return
+
+    attachment = notice.get("attachment")
+    attachment_type = notice.get("attachment_type") or "none"
+    if upload:
+        attachment = save_upload(upload)
+        attachment_type = "image" if is_image_upload(upload) else "pdf"
+    notice_title = title.strip() or "Image notice"
+    post_type = (
+        "image"
+        if attachment_type == "image" and not title.strip() and not description.strip()
+        else "text"
+    )
+    execute(
+        """
+        UPDATE notices
+        SET title = ?, description = ?, category_id = ?, audience = ?,
+            priority = ?, expiry_date = ?, attachment = ?, attachment_type = ?,
+            post_type = ?
+        WHERE notice_id = ?
+        """,
+        (
+            notice_title,
+            description.strip(),
+            category_map[category_name],
+            audience.strip() or "Everyone",
+            priority,
+            expiry if has_expiry else None,
+            attachment,
+            attachment_type,
+            post_type,
+            notice["notice_id"],
+        ),
+    )
+    if upload and notice.get("attachment") != attachment:
+        remove_unreferenced_attachment(notice.get("attachment"))
+    get_notices.clear()
+    clear_editing_notice()
+    st.success("Notice updated.")
 
 
 def admin_manage_community():
@@ -891,20 +1090,7 @@ def confirm_community_post_delete(post_id, post_title):
             type="primary",
         ):
             attachment = delete_community_post(post_id)
-            if attachment:
-                path = attachment_path(attachment)
-                if path:
-                    references = fetch_all(
-                        """
-                        SELECT 1 FROM community_posts WHERE attachment = ?
-                        UNION ALL
-                        SELECT 1 FROM notices WHERE attachment = ?
-                        LIMIT 1
-                        """,
-                        (attachment, attachment),
-                    )
-                    if not references:
-                        path.unlink()
+            remove_unreferenced_attachment(attachment)
             get_posts.clear()
             st.rerun()
     with cancel_column:
@@ -1057,8 +1243,11 @@ if st.session_state["database_error"]:
     st.error(f"SQLite database error: {st.session_state['database_error']}")
 
 selected_notice_id = st.session_state.get("selected_notice_id")
+selected_community_post_id = st.session_state.get("selected_community_post_id")
 if selected_notice_id is not None:
     notice_detail_page(selected_notice_id)
+elif selected_community_post_id is not None:
+    community_post_detail_page(selected_community_post_id)
 elif current_page == "Home":
     home_page()
 elif current_page == "University Notices":

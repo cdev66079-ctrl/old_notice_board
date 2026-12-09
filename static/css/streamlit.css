@@ -95,32 +95,6 @@ div.st-key-community-board {
     padding: 1.5rem;
 }
 
-.notice-math-motifs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-    justify-content: center;
-    margin: 0.5rem 0 1.3rem;
-}
-
-.notice-math-motifs span {
-    background: rgba(255, 255, 255, 0.72);
-    border: 1px solid rgba(20, 45, 80, 0.12);
-    border-radius: 999px;
-    color: #42627d;
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 0.9rem;
-    padding: 0.2rem 0.65rem;
-}
-
-.notice-math-motifs span:nth-child(odd) {
-    transform: rotate(-2deg);
-}
-
-.notice-math-motifs span:nth-child(even) {
-    transform: rotate(2deg);
-}
-
 div[class*="st-key-notice-card-"],
 div[class*="st-key-community-note-"] {
     background: #fffaf0;
@@ -197,39 +171,53 @@ div[class*="st-key-notice-card-"] .stButton > button {
     white-space: normal;
 }
 
+div[class*="st-key-community-note-"] .stButton > button {
+    background: transparent;
+    border: 0;
+    color: #142d50;
+    font-family: "Noto Serif Devanagari", "Nirmala UI", "Kalimati", Georgia, serif;
+    font-size: 1.15rem;
+    font-weight: 700;
+    height: auto;
+    justify-content: flex-start;
+    padding: 0.2rem 0;
+    text-align: left;
+    white-space: normal;
+}
+
 div[class*="st-key-community-note-"] [data-testid="stExpander"] {
     background: rgba(255, 255, 255, 0.45);
     border: 1px solid rgba(20, 45, 80, 0.12);
 }
 
 div.st-key-home-community-section {
-    background: linear-gradient(135deg, #fffdf6, #eee4cc);
     border-radius: 14px;
-    box-shadow: 0 8px 20px rgba(37, 29, 21, 0.1);
     margin: 2rem 0 1rem;
-    padding: 1.4rem;
-}
-
-div[class*="st-key-home-community-card-"] {
-    background: #fffaf0;
-    border: 1px solid rgba(20, 45, 80, 0.1);
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(37, 29, 21, 0.08);
-    height: 100%;
-    padding: 0.9rem;
 }
 
 div.st-key-home-admin-access {
     margin-top: 1.2rem;
-    text-align: right;
+    text-align: center;
 }
 
 div.st-key-home-admin-access .stButton > button {
-    color: #79756d;
-    font-size: 0.75rem;
-    min-height: 1.6rem;
-    opacity: 0.75;
-    padding: 0.1rem 0.5rem;
+    background: #6e401f;
+    border: 1px solid #6e401f;
+    color: #fffaf0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    min-height: 2.4rem;
+    opacity: 1;
+    padding: 0.35rem 0.8rem;
+}
+
+div.st-key-community-post-detail {
+    background: #fffaf0;
+    border-left: 6px solid #6e401f;
+    box-shadow: 0 8px 20px rgba(37, 29, 21, 0.12);
+    margin: 1rem auto 2rem;
+    max-width: 900px;
+    padding: 1.5rem;
 }
 
 div.st-key-official-notice-paper {

@@ -56,8 +56,8 @@ class CommunityBoardTests(unittest.TestCase):
                 self.assertEqual(len(app.exception), 0)
                 self.assertTrue(
                     any(
-                        "Community photo" in str(element.value)
-                        for element in app.markdown
+                        button.key == f"open-community-post-{post_id}"
+                        for button in app.button
                     )
                 )
                 images_before_open = len(app.get("image"))
