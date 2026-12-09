@@ -47,6 +47,19 @@ migrated records, provide the SQLite file to the deployment privately and set
 `SQLITE_DB_PATH` to its location. Do not commit the database to a public
 repository: it contains user records and password hashes.
 
+If the database file is absent, the app creates a fresh database and default
+categories. Configure the initial administrator in Streamlit app settings
+under **Secrets**, then reboot the app:
+
+```toml
+ADMIN_NAME = "University Admin"
+ADMIN_EMAIL = "admin@university.com"
+ADMIN_PASSWORD = "choose-a-strong-unique-password"
+```
+
+The password is hashed before it is stored. Existing local users and notices
+are not included in a fresh deployment unless its SQLite file is provided.
+
 SQLite stores data in a file on the app's local filesystem. On Streamlit
 Community Cloud, filesystem changes are not durable across app restarts or
 redeployments. New notices, posts, comments, and other database writes can be

@@ -3,17 +3,64 @@ import hashlib
 import hmac
 import os
 import sqlite3
+import secrets
 import uuid
 import base64
 
 import streamlit as st
 from dotenv import load_dotenv
+from streamlit.errors import StreamlitSecretNotFoundError
 
-from sqlite_database import execute, fetch_all, initialize_database
+from sqlite_database import (
+    create_admin_if_missing,
+    execute,
+    fetch_all,
+    initialize_database,
+)
 
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
+
+
+def setting(name):
+    if name in os.environ:
+        return os.environ[name]
+    try:
+        return st.secrets.get(name)
+    except StreamlitSecretNotFoundError:
+        return None
+
+
+def bootstrap_admin_account():
+    if fetch_all("SELECT user_id FROM users WHERE role = 'admin' LIMIT 1"):
+        return
+
+    email = setting("ADMIN_EMAIL")
+    password = setting("ADMIN_PASSWORD")
+    if not email or not password:
+        return
+
+    email = email.strip()
+    if not email:
+        return
+
+    iterations = 600_000
+    salt = secrets.token_urlsafe(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt.encode("utf-8"),
+        iterations,
+    )
+    password_hash = (
+        f"pbkdf2_sha256${iterations}${salt}${base64.b64encode(digest).decode('ascii')}"
+    )
+    create_admin_if_missing(
+        setting("ADMIN_NAME") or "University Admin",
+        email,
+        password_hash,
+    )
 
 
 def verify_password(raw_password, stored_password):
@@ -241,6 +288,14 @@ def community_board():
 
 def admin_page():
     if not st.session_state.get("admin"):
+        if not fetch_all("SELECT user_id FROM users WHERE role = 'admin' LIMIT 1"):
+            st.title("Admin setup required")
+            st.info(
+                "Set ADMIN_EMAIL and ADMIN_PASSWORD in the app's secrets, then "
+                "reboot it to create the first admin account."
+            )
+            return
+
         st.title("Admin Login")
         email = st.text_input("Email")
         password = st.text_input("Password", type="password")
@@ -340,8 +395,9 @@ def admin_page():
 st.set_page_config(page_title="PUSAT Notice Board", layout="wide")
 try:
     initialize_database()
-except (OSError, sqlite3.Error) as exc:
-    st.error(f"Could not initialize the SQLite database: {exc}")
+    bootstrap_admin_account()
+except (OSError, sqlite3.Error, ValueError) as exc:
+    st.error(f"Could not initialize the app database: {exc}")
     st.stop()
 
 if "database_error" not in st.session_state:

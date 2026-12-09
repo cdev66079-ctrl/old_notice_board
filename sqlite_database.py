@@ -49,6 +49,17 @@ TABLE_COLUMNS = {
     ),
 }
 
+DEFAULT_CATEGORIES = (
+    "Official Notice",
+    "Examination",
+    "Event",
+    "Club",
+    "Achievement",
+    "Quote",
+    "Student Announcement",
+    "General",
+)
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS categories (
     category_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -140,6 +151,11 @@ def initialize_database() -> None:
     connection = connect()
     try:
         create_schema(connection)
+        connection.executemany(
+            "INSERT OR IGNORE INTO categories (category_name) VALUES (?)",
+            ((category,) for category in DEFAULT_CATEGORIES),
+        )
+        connection.commit()
     finally:
         connection.close()
 
@@ -162,5 +178,38 @@ def execute(query: str, params: tuple = ()) -> int | None:
         )
         connection.commit()
         return cursor.lastrowid
+    finally:
+        connection.close()
+
+
+def create_admin_if_missing(name: str, email: str, password_hash: str) -> bool:
+    connection = connect()
+    try:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            admin = connection.execute(
+                "SELECT user_id FROM users WHERE role = 'admin' LIMIT 1"
+            ).fetchone()
+            if admin:
+                return False
+
+            existing_user = connection.execute(
+                "SELECT user_id FROM users WHERE email = ? LIMIT 1",
+                (email,),
+            ).fetchone()
+            if existing_user:
+                raise ValueError(
+                    "ADMIN_EMAIL already belongs to a non-admin account. "
+                    "Choose a different email for the initial admin."
+                )
+
+            connection.execute(
+                """
+                INSERT INTO users (name, email, password, role)
+                VALUES (?, ?, ?, 'admin')
+                """,
+                (name, email, password_hash),
+            )
+        return True
     finally:
         connection.close()
